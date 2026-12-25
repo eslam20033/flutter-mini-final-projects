@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/routing/app_routes.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_status_banner.dart';
+import '../../../../core/widgets/brand_widgets.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../../core/widgets/settings_quick_actions.dart';
@@ -61,120 +63,134 @@ class _LoginPageState extends State<LoginPage> {
       },
       builder: (context, state) {
         return Scaffold(
-          appBar: AppBar(
-            actions: const [
+          body: BrandScrollPage(
+            children: [
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: SettingsQuickActions(),
-              ),
-            ],
-          ),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      strings.loginTitle,
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                    BrandLogo(
+                      size: 44,
+                      onTile: !AppColors.isDark(context),
+                      color: AppThemeColors.of(context).textPrimary,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      strings.loginSubtitle,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.68),
-                      ),
+                    const SettingsQuickActions(),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: PersonPanel(
+                  image: BrandImages.personMobile,
+                  child: Text(
+                    strings.loginTitle,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      height: 1.6,
                     ),
-                    const SizedBox(height: 24),
-                    if (state.status == AuthStatus.error &&
-                        state.errorMessage != null) ...[
-                      AppStatusBanner(
-                        message: state.errorMessage!,
-                        type: BannerType.error,
+                  ),
+                ),
+              ),
+              BrandPageBody(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        strings.loginSubtitle,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: AppColors.muted(context),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (state.status == AuthStatus.error &&
+                          state.errorMessage != null) ...[
+                        AppStatusBanner(
+                          message: state.errorMessage!,
+                          type: BannerType.error,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      CustomTextField(
+                        controller: _emailController,
+                        label: strings.emailLabel,
+                        hint: strings.emailHint,
+                        prefixIcon: Icons.email_outlined,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        enabled: !state.isLoading,
+                        validator: (v) => AppValidators.email(context, v),
                       ),
                       const SizedBox(height: 16),
-                    ],
-                    CustomTextField(
-                      controller: _emailController,
-                      label: strings.emailLabel,
-                      hint: strings.emailHint,
-                      prefixIcon: Icons.email_outlined,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      enabled: !state.isLoading,
-                      validator: (v) => AppValidators.email(context, v),
-                    ),
-                    const SizedBox(height: 16),
-                    CustomTextField(
-                      controller: _passwordController,
-                      label: strings.passwordLabel,
-                      hint: strings.passwordHint,
-                      prefixIcon: Icons.lock_outline_rounded,
-                      isPassword: true,
-                      textInputAction: TextInputAction.done,
-                      enabled: !state.isLoading,
-                      validator: (v) => AppValidators.password(context, v),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: TextButton(
-                        onPressed: state.isLoading
-                            ? null
-                            : () {
-                                context.read<AuthCubit>().clearStatus();
-                                context.push(AppRoutes.forgotPassword);
-                              },
-                        child: Text(strings.forgotPassword),
+                      CustomTextField(
+                        controller: _passwordController,
+                        label: strings.passwordLabel,
+                        hint: strings.passwordHint,
+                        prefixIcon: Icons.lock_outline_rounded,
+                        isPassword: true,
+                        textInputAction: TextInputAction.done,
+                        enabled: !state.isLoading,
+                        validator: (v) => AppValidators.password(context, v),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    PrimaryButton(
-                      label: strings.loginButton,
-                      isLoading: state.isLoading,
-                      onPressed: _submit,
-                    ),
-                    const SizedBox(height: 24),
-                    SocialAuthButtons(
-                      enabled: !state.isLoading,
-                      onGooglePressed: () {
-                        context.read<AuthCubit>().loginWithGoogle(
-                              genericErrorMessage: strings.tr(
-                                'تعذر تسجيل الدخول عبر حساب Google. حاول مرة أخرى.',
-                                'Could not sign in with Google. Please try again.',
-                              ),
-                            );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(strings.noAccount),
-                        TextButton(
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
                           onPressed: state.isLoading
                               ? null
                               : () {
                                   context.read<AuthCubit>().clearStatus();
-                                  context.push(AppRoutes.signUp);
+                                  context.push(AppRoutes.forgotPassword);
                                 },
-                          child: Text(
-                            strings.createAccount,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                          child: Text(strings.forgotPassword),
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(height: 12),
+                      PrimaryButton(
+                        label: strings.loginButton,
+                        isLoading: state.isLoading,
+                        onPressed: _submit,
+                      ),
+                      const SizedBox(height: 24),
+                      SocialAuthButtons(
+                        enabled: !state.isLoading,
+                        onGooglePressed: () =>
+                            context.read<AuthCubit>().loginWithGoogle(
+                                  genericErrorMessage: strings.tr(
+                                    'تعذر تسجيل الدخول عبر حساب Google. حاول مرة أخرى.',
+                                    'Could not sign in with Google. Please try again.',
+                                  ),
+                                ),
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(strings.noAccount),
+                          TextButton(
+                            onPressed: state.isLoading
+                                ? null
+                                : () {
+                                    context.read<AuthCubit>().clearStatus();
+                                    context.push(AppRoutes.signUp);
+                                  },
+                            child: Text(
+                              strings.createAccount,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         );
       },

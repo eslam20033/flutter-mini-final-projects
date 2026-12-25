@@ -15,6 +15,8 @@ class SkillChipBadge extends StatelessWidget {
   final bool isMatched;
   final bool isMissing;
 
+  static final _arabic = RegExp(r'[\u0600-\u06FF]');
+
   @override
   Widget build(BuildContext context) {
     final themeColors = AppThemeColors.of(context);
@@ -25,19 +27,16 @@ class SkillChipBadge extends StatelessWidget {
     if (isMissing) {
       bgColor = AppColors.softAmber(context);
       fgColor = themeColors.warning;
-    } else if (isMatched) {
-      bgColor = AppColors.softGreen(context);
-      fgColor = themeColors.success;
     } else {
       bgColor = themeColors.chipBackground;
       fgColor = themeColors.chipForeground;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -45,7 +44,11 @@ class SkillChipBadge extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
+              // Keeps "C++" from turning into "++C" on Arabic screens.
+              textDirection: _arabic.hasMatch(label)
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: fgColor,

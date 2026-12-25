@@ -20,15 +20,6 @@ class CareerPreferencesCubit extends Cubit<CareerPreferencesState> {
   final LocalStorageService _storage;
   final AuthRepository? _authRepository;
 
-  static const List<String> tracks = [
-    'Flutter',
-    'Frontend',
-    'Backend',
-    'Full-stack',
-    'Data / AI',
-    'Mobile',
-  ];
-
   static const List<String> experienceLevels = [
     'مبتدئ',
     'متوسط',
@@ -41,15 +32,6 @@ class CareerPreferencesCubit extends Cubit<CareerPreferencesState> {
     'هجين',
   ];
 
-  static const List<String> cities = [
-    'القاهرة',
-    'الإسكندرية',
-    'الجيزة',
-    'المنصورة',
-    'الرياض',
-    'دبي',
-  ];
-
   void loadSavedPreferences() {
     final json = _storage.getCareerPreferencesJson();
     if (json == null) return;
@@ -57,6 +39,7 @@ class CareerPreferencesCubit extends Cubit<CareerPreferencesState> {
     emit(
       state.copyWith(
         track: model.track,
+        jobTitle: model.jobTitle,
         experienceLevel: model.experienceLevel,
         experienceYears: model.experienceYears,
         workType: model.workType,
@@ -68,6 +51,15 @@ class CareerPreferencesCubit extends Cubit<CareerPreferencesState> {
 
   void selectTrack(String track) {
     emit(state.copyWith(track: track, status: CareerPreferencesStatus.initial));
+  }
+
+  void setJobTitle(String jobTitle) {
+    emit(
+      state.copyWith(
+        jobTitle: jobTitle,
+        status: CareerPreferencesStatus.initial,
+      ),
+    );
   }
 
   void selectExperienceLevel(String level) {
@@ -141,6 +133,7 @@ class CareerPreferencesCubit extends Cubit<CareerPreferencesState> {
 
     final model = CareerPreferencesModel(
       track: state.track,
+      jobTitle: state.jobTitle.trim(),
       experienceLevel: state.experienceLevel,
       experienceYears: state.experienceYears,
       workType: state.workType,
@@ -150,11 +143,21 @@ class CareerPreferencesCubit extends Cubit<CareerPreferencesState> {
     try {
       final currentUser = _authRepository?.currentUser;
       if (currentUser != null) {
-        await _authRepository!.saveCareerPreferences(
-          uid: currentUser.uid,
-          preferences: model,
-        );
-        if (_authRepository.currentUser?.uid != currentUser.uid) return;
+        try {
+          await _authRepository!.saveCareerPreferences(
+            uid: currentUser.uid,
+            preferences: model,
+          );
+        } on FirebaseException catch (e) {
+          if (!AuthRepository.canContinueLocally(e)) rethrow;
+          // Link the local preferences to this account for the next launch.
+          await _storage.saveUserSession(
+            name: currentUser.displayName ?? _storage.userName ?? 'DEPI User',
+            email: currentUser.email ?? '',
+            uid: currentUser.uid,
+          );
+        }
+        if (_authRepository!.currentUser?.uid != currentUser.uid) return;
       }
 
       final ok = await _storage.saveCareerPreferencesJson(model.toJson());

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/storage/local_storage_service.dart';
@@ -35,6 +36,13 @@ class AuthRepository {
 
   Stream<User?> get authStateChanges => _firebaseAuth.authStateChanges();
 
+  /// Debug builds only: when Firestore rules reject the request, testing can
+  /// continue with local data. Release builds always report the failure.
+  static bool canContinueLocally(FirebaseException error) {
+    debugPrint('Firestore error: ${error.code} - ${error.message}');
+    return kDebugMode && error.code == 'permission-denied';
+  }
+
   Future<UserModel> signUpWithEmail({
     required String fullName,
     required String email,
@@ -66,14 +74,18 @@ class AuthRepository {
         'createdAt': FieldValue.serverTimestamp(),
         'preferencesCompleted': false,
       });
-    } catch (_) {
-      try {
-        await _usersRef.doc(user.uid).delete();
-      } catch (_) {}
-      try {
-        await user.delete();
-      } catch (_) {}
-      rethrow;
+    } catch (error) {
+      final keepAccount =
+          error is FirebaseException && canContinueLocally(error);
+      if (!keepAccount) {
+        try {
+          await _usersRef.doc(user.uid).delete();
+        } catch (_) {}
+        try {
+          await user.delete();
+        } catch (_) {}
+        rethrow;
+      }
     }
 
     return UserModel(
@@ -176,14 +188,6 @@ class AuthRepository {
     final data = doc.data();
     if (!doc.exists || data == null) return null;
     return UserModel.fromMap(data, uid: uid);
-  }
-
-  Future<bool> isPreferencesCompleted(String uid) async {
-    final doc =
-        await _usersRef.doc(uid).get().timeout(const Duration(seconds: 8));
-    final data = doc.data();
-    if (!doc.exists || data == null) return false;
-    return (data['preferencesCompleted'] as bool?) ?? false;
   }
 
   Future<void> saveCareerPreferences({

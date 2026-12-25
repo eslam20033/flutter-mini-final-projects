@@ -18,6 +18,8 @@ class UserAvatar extends StatelessWidget {
     this.size = 44,
     this.cacheVersion = 0,
     this.onTap,
+    this.initialBackground,
+    this.initialColor,
   });
 
   final String? photoPath;
@@ -25,6 +27,10 @@ class UserAvatar extends StatelessWidget {
   final double size;
   final int cacheVersion;
   final VoidCallback? onTap;
+
+  /// Colors of the first letter shown when there is no photo.
+  final Color? initialBackground;
+  final Color? initialColor;
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +53,8 @@ class UserAvatar extends StatelessWidget {
           errorBuilder: (_, __, ___) => _FallbackAvatar(
             size: size,
             initial: initial,
-            bgColor: themeColors.chipBackground,
-            fgColor: themeColors.primary,
+            bgColor: initialBackground ?? themeColors.chipBackground,
+            fgColor: initialColor ?? themeColors.primary,
           ),
         ),
       );
@@ -56,8 +62,8 @@ class UserAvatar extends StatelessWidget {
       content = _FallbackAvatar(
         size: size,
         initial: initial,
-        bgColor: themeColors.chipBackground,
-        fgColor: themeColors.primary,
+        bgColor: initialBackground ?? themeColors.chipBackground,
+        fgColor: initialColor ?? themeColors.primary,
       );
     }
 
@@ -138,9 +144,9 @@ Future<void> showProfilePhotoOptionsSheet(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: AppColors.primary,
+                  color: AppColors.brandInk(context),
                 ),
                 title: Text(strings.tr('التقاط صورة بالكاميرا', 'Take Photo')),
                 onTap: () {
@@ -149,9 +155,9 @@ Future<void> showProfilePhotoOptionsSheet(
                 },
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: AppColors.primary,
+                  color: AppColors.brandInk(context),
                 ),
                 title: Text(
                   strings.tr('اختيار من المعرض', 'Choose from Gallery'),
@@ -163,13 +169,13 @@ Future<void> showProfilePhotoOptionsSheet(
               ),
               if (hasPhoto)
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.delete_outline_rounded,
-                    color: AppColors.error,
+                    color: AppThemeColors.of(context).danger,
                   ),
                   title: Text(
                     strings.tr('إزالة الصورة', 'Remove Photo'),
-                    style: const TextStyle(color: AppColors.error),
+                    style: TextStyle(color: AppThemeColors.of(context).danger),
                   ),
                   onTap: () {
                     Navigator.of(sheetCtx).pop();

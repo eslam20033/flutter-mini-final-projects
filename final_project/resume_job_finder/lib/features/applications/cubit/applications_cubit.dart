@@ -24,21 +24,14 @@ class ApplicationsState extends Equatable {
   const ApplicationsState({
     this.status = ApplicationsStateStatus.initial,
     this.applications = const [],
-    this.selectedFilter,
     this.lastSubmitted,
     this.errorMessage,
   });
 
   final ApplicationsStateStatus status;
   final List<JobApplicationModel> applications;
-  final ApplicationStatus? selectedFilter;
   final JobApplicationModel? lastSubmitted;
   final String? errorMessage;
-
-  List<JobApplicationModel> get filteredApplications {
-    if (selectedFilter == null) return applications;
-    return applications.where((a) => a.status == selectedFilter).toList();
-  }
 
   bool hasAppliedTo(JobMatchModel job) => applications.any((application) {
         if (job.id != null && application.jobId == job.id) return true;
@@ -51,8 +44,6 @@ class ApplicationsState extends Equatable {
   ApplicationsState copyWith({
     ApplicationsStateStatus? status,
     List<JobApplicationModel>? applications,
-    ApplicationStatus? selectedFilter,
-    bool clearFilter = false,
     JobApplicationModel? lastSubmitted,
     String? errorMessage,
     bool clearErrorMessage = false,
@@ -60,8 +51,6 @@ class ApplicationsState extends Equatable {
     return ApplicationsState(
       status: status ?? this.status,
       applications: applications ?? this.applications,
-      selectedFilter:
-          clearFilter ? null : (selectedFilter ?? this.selectedFilter),
       lastSubmitted: lastSubmitted ?? this.lastSubmitted,
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
@@ -72,7 +61,6 @@ class ApplicationsState extends Equatable {
   List<Object?> get props => [
         status,
         applications,
-        selectedFilter,
         lastSubmitted,
         errorMessage,
       ];
@@ -142,21 +130,18 @@ class ApplicationsCubit extends Cubit<ApplicationsState> {
     }
   }
 
-  void setFilter(ApplicationStatus? filter) {
-    emit(
-      state.copyWith(
-        selectedFilter: filter,
-        clearFilter: filter == null,
-      ),
-    );
-  }
-
   Future<void> updateStatus(
     JobApplicationModel application,
     ApplicationStatus status,
   ) async {
     final uid = _firebaseAuth.currentUser?.uid;
     if (uid == null) return;
+    if (state.status == ApplicationsStateStatus.error) {
+      emit(state.copyWith(
+        status: ApplicationsStateStatus.loaded,
+        clearErrorMessage: true,
+      ));
+    }
     try {
       await _repository.updateStatus(application.id, status);
       if (isClosed || _firebaseAuth.currentUser?.uid != uid) return;
@@ -164,7 +149,11 @@ class ApplicationsCubit extends Cubit<ApplicationsState> {
           .map((item) =>
               item.id == application.id ? item.copyWith(status: status) : item)
           .toList();
-      emit(state.copyWith(applications: updated));
+      emit(state.copyWith(
+        status: ApplicationsStateStatus.loaded,
+        applications: updated,
+        clearErrorMessage: true,
+      ));
     } catch (_) {
       if (isClosed || _firebaseAuth.currentUser?.uid != uid) return;
       emit(state.copyWith(
@@ -191,7 +180,7 @@ class ApplicationsCubit extends Cubit<ApplicationsState> {
       final result = await _repository.submitApplication(job);
       if (isClosed || _firebaseAuth.currentUser?.uid != uid) return null;
       final created = result.application;
-      final updated = result.alreadyApplied
+      final updated = state.applications.any((item) => item.id == created.id)
           ? state.applications
           : [created, ...state.applications];
       emit(

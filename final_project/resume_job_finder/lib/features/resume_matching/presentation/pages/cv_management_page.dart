@@ -7,6 +7,7 @@ import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/app_status_banner.dart';
+import '../../../../core/widgets/brand_widgets.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../../core/widgets/section_tile_card.dart';
 import '../../cubit/resume_matching_cubit.dart';
@@ -37,7 +38,7 @@ class CvManagementPage extends StatelessWidget {
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               strings.tr('حذف', 'Delete'),
-              style: const TextStyle(color: AppColors.error),
+              style: TextStyle(color: AppThemeColors.of(context).danger),
             ),
           ),
         ],
@@ -46,18 +47,19 @@ class CvManagementPage extends StatelessWidget {
 
     if (confirmed == true && context.mounted) {
       final deleted = await context.read<ResumeMatchingCubit>().deleteCv();
-      if (!deleted && context.mounted) {
+      if (!context.mounted) return;
+      if (!deleted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(strings.tr(
-              'تعذر حذف بيانات السيرة الذاتية. حاول مرة أخرى.',
-              'Could not delete resume data. Please try again.',
-            )),
+            content: Text(
+              strings.tr(
+                'تعذر حذف بيانات السيرة الذاتية. حاول مرة أخرى.',
+                'Could not delete resume data. Please try again.',
+              ),
+            ),
           ),
         );
-        return;
-      }
-      if (context.mounted) {
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -73,6 +75,16 @@ class CvManagementPage extends StatelessWidget {
     }
   }
 
+  /// The PDF stays in memory until the app closes. After that it must be
+  /// picked again, because its text is never stored.
+  Future<void> _reanalyzeCv(BuildContext context) async {
+    if (context.read<ResumeMatchingCubit>().selectedFileName != null) {
+      context.push(AppRoutes.cvAnalysisLoading);
+      return;
+    }
+    await _replaceCv(context);
+  }
+
   Future<void> _replaceCv(BuildContext context) async {
     final cubit = context.read<ResumeMatchingCubit>();
     final picked = await cubit.pickPdfFile();
@@ -85,212 +97,211 @@ class CvManagementPage extends StatelessWidget {
     final theme = Theme.of(context);
     final strings = AppStrings.of(context);
 
-    return Scaffold(
-      appBar: AppHeaderBar(
-        title: strings.tr('إدارة السيرة الذاتية', 'Resume Management'),
-      ),
-      body: SafeArea(
-        child: BlocBuilder<ResumeMatchingCubit, ResumeMatchingState>(
-          builder: (context, state) {
-            final analysis = state.analysis;
-            if (analysis == null) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (state.status == ResumeMatchingStatus.error &&
-                          state.errorMessage != null) ...[
-                        AppStatusBanner(
-                          message: state.errorMessage!,
-                          type: BannerType.error,
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      const Icon(
-                        Icons.description_outlined,
-                        size: 56,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        strings.tr(
-                          'لا توجد سيرة ذاتية محفوظة حاليًا',
-                          'No Saved Resume Currently',
-                        ),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      PrimaryButton(
-                        label: strings.tr(
-                          'رفع سيرة ذاتية (PDF)',
-                          'Upload Resume (PDF)',
-                        ),
-                        onPressed: () => context.push(AppRoutes.uploadCv),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            final dateStr = analysis.analyzedAt != null
-                ? analysis.analyzedAt!.toLocal().toString().split(' ').first
-                : strings.tr('اليوم', 'Today');
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return BlocBuilder<ResumeMatchingCubit, ResumeMatchingState>(
+      builder: (context, state) {
+        final analysis = state.analysis;
+        if (analysis == null) {
+          return Scaffold(
+            appBar: AppHeaderBar(
+              title: strings.tr('إدارة السيرة الذاتية', 'Resume Management'),
+            ),
+            body: BrandEmptyState(
+              image: BrandImages.personExcited,
+              title: strings.tr(
+                'لا توجد سيرة ذاتية محفوظة حاليًا',
+                'No Saved Resume Currently',
+              ),
+              message: state.status == ResumeMatchingStatus.error
+                  ? state.errorMessage
+                  : null,
+              action: Column(
                 children: [
-                  if (state.status == ResumeMatchingStatus.error &&
-                      state.errorMessage != null) ...[
-                    AppStatusBanner(
-                      message: state.errorMessage!,
-                      type: BannerType.error,
+                  PrimaryButton(
+                    label: strings.tr(
+                      'رفع سيرة ذاتية (PDF)',
+                      'Upload Resume (PDF)',
                     ),
-                    const SizedBox(height: 14),
-                  ],
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: AppColors.softBlue(context),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(
-                              Icons.picture_as_pdf_rounded,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  analysis.fileName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  strings.tr(
-                                    'PDF • تاريخ التحليل: $dateStr',
-                                    'PDF • Analyzed: $dateStr',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.65),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.softGreen(context),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    strings.tr(
-                                      'تحليل مكتمل',
-                                      'Analysis Complete',
-                                    ),
-                                    style: const TextStyle(
-                                      color: AppColors.success,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    strings.tr('إدارة الملف', 'File Actions'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                    onPressed: () => context.push(AppRoutes.uploadCv),
                   ),
                   const SizedBox(height: 10),
-                  SectionTileCard(
-                    icon: Icons.analytics_outlined,
-                    title: strings.tr(
-                      'عرض نتيجة التحليل',
-                      'View Analysis Results',
-                    ),
-                    subtitle: strings.tr(
-                      'توافق ${analysis.matchPercentage}% • ${analysis.matchedSkills.length} مهارة',
-                      '${analysis.matchPercentage}% Match • ${analysis.matchedSkills.length} Skills',
-                    ),
-                    onTap: () => context.push(AppRoutes.cvAnalysisResults),
-                  ),
-                  SectionTileCard(
-                    icon: Icons.refresh_rounded,
-                    title:
-                        strings.tr('إعادة تحليل السيرة', 'Re-analyze Resume'),
-                    subtitle: strings.tr(
-                      'يتطلب اختيار ملف PDF مجددًا بعد إعادة تشغيل التطبيق',
-                      'Select the PDF again after restarting the app; its text is not stored',
-                    ),
-                    onTap: () => _replaceCv(context),
-                  ),
-                  SectionTileCard(
-                    icon: Icons.upload_file_rounded,
-                    title: strings.tr(
-                      'استبدال السيرة الذاتية',
-                      'Replace Resume',
-                    ),
-                    subtitle: strings.tr(
-                      'اختيار ملف PDF جديد',
-                      'Pick a new PDF file',
-                    ),
-                    onTap: () => _replaceCv(context),
-                  ),
-                  SectionTileCard(
-                    icon: Icons.summarize_outlined,
-                    title: strings.tr(
-                      'ملخص التقرير المحفوظ',
-                      'Saved Report Summary',
-                    ),
-                    subtitle: analysis.bestJobTitle,
-                    onTap: () => context.push(AppRoutes.cvAnalysisResults),
-                  ),
-                  SectionTileCard(
-                    icon: Icons.delete_outline_rounded,
-                    iconColor: AppColors.error,
-                    title: strings.tr('حذف السيرة الذاتية', 'Delete Resume'),
-                    subtitle: strings.tr(
-                      'إزالة بيانات التحليل من الحساب',
-                      'Remove saved analysis data from your account',
-                    ),
-                    onTap: () => _confirmDelete(context),
+                  OutlinedButton(
+                    onPressed: () => context.push(AppRoutes.cvBuilder),
+                    child: Text(strings.tr('اعمل CV جديد', 'Build a new CV')),
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      ),
+            ),
+          );
+        }
+
+        final dateStr = analysis.analyzedAt != null
+            ? analysis.analyzedAt!.toLocal().toString().split(' ').first
+            : strings.tr('اليوم', 'Today');
+
+        return Scaffold(
+          body: BrandScrollPage(
+            children: [
+              BrandPageHeader(
+                title: strings.tr('إدارة السيرة الذاتية', 'Resume Management'),
+                subtitle: strings.tr(
+                  'سيرتك هي أول خطوة، خليها دايمًا محدّثة.',
+                  'Your CV is the first step. Keep it up to date.',
+                ),
+                image: BrandImages.personReady,
+              ),
+              BrandPageBody(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (state.status == ResumeMatchingStatus.error &&
+                        state.errorMessage != null) ...[
+                      AppStatusBanner(
+                        message: state.errorMessage!,
+                        type: BannerType.error,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: AppColors.softBlue(context),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                Icons.picture_as_pdf_rounded,
+                                color: AppColors.brandInk(context),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    analysis.fileName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    strings.tr(
+                                      'اتحللت يوم $dateStr',
+                                      'Analyzed on $dateStr',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.65),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.softGreen(context),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      strings.tr(
+                                        'تحليل مكتمل',
+                                        'Analysis Complete',
+                                      ),
+                                      style: TextStyle(
+                                        color:
+                                            AppThemeColors.of(context).success,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SectionTitle(strings.tr('إدارة الملف', 'File Actions')),
+                    const SizedBox(height: 10),
+                    SectionTileGroup(
+                      children: [
+                        SectionTileCard(
+                          icon: Icons.analytics_outlined,
+                          title: strings.tr(
+                            'عرض نتيجة التحليل',
+                            'View Analysis Results',
+                          ),
+                          subtitle: strings.tr(
+                            'قوتها ${analysis.matchPercentage}%، وفيها ${analysis.matchedSkills.length} مهارة',
+                            '${analysis.matchPercentage}% strength, ${analysis.matchedSkills.length} skills',
+                          ),
+                          onTap: () =>
+                              context.push(AppRoutes.cvAnalysisResults),
+                        ),
+                        SectionTileCard(
+                          icon: Icons.edit_document,
+                          title: strings.tr('اعمل CV جديد', 'Build a new CV'),
+                          subtitle: strings.tr(
+                            'قوالب مناسبة لأنظمة ATS، وتنزّله PDF',
+                            'ATS-friendly templates, saved as PDF',
+                          ),
+                          onTap: () => context.push(AppRoutes.cvBuilder),
+                        ),
+                        SectionTileCard(
+                          icon: Icons.refresh_rounded,
+                          title: strings.tr(
+                              'إعادة تحليل السيرة', 'Re-analyze Resume'),
+                          subtitle: strings.tr(
+                            'هنطلب منك ملف PDF تاني لو قفلت التطبيق',
+                            'You will pick the PDF again if the app was closed',
+                          ),
+                          onTap: () => _reanalyzeCv(context),
+                        ),
+                        SectionTileCard(
+                          icon: Icons.upload_file_rounded,
+                          title: strings.tr(
+                            'استبدال السيرة الذاتية',
+                            'Replace Resume',
+                          ),
+                          subtitle: strings.tr(
+                            'اختيار ملف PDF جديد',
+                            'Pick a new PDF file',
+                          ),
+                          onTap: () => _replaceCv(context),
+                        ),
+                        SectionTileCard(
+                          icon: Icons.delete_outline_rounded,
+                          iconColor: AppThemeColors.of(context).danger,
+                          title:
+                              strings.tr('حذف السيرة الذاتية', 'Delete Resume'),
+                          subtitle: strings.tr(
+                            'إزالة بيانات التحليل من الحساب',
+                            'Remove saved analysis data from your account',
+                          ),
+                          onTap: () => _confirmDelete(context),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

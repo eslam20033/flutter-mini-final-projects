@@ -25,7 +25,6 @@ dependencies:
   # UI & Fonts
   google_fonts: ^6.2.1
   shimmer: ^3.0.0
-  crystal_navigation_bar: ^2.0.0
 
   # Local Profile Photo
   image_picker: ^1.1.2
@@ -37,10 +36,18 @@ dependencies:
   cloud_firestore: ^5.5.0
   google_sign_in: ^6.2.2
 
-  # CV File Picking, PDF Text Extraction, Gemini AI & Real Jobs API
+  # Voice Interview
+  record: ^7.2.0
+  # The version on pub.dev cannot play as a phone call yet, so this is fixed to
+  # a commit from the package's own repository.
+  flutter_pcm_sound:
+    git:
+      url: https://github.com/chipweinberger/flutter_pcm_sound.git
+      ref: 985fa9ad05a596d1f82d2f8c8e85a0acc74d090e
+
+  # CV File Picking, PDF Text Extraction, JobMatch Server
   file_picker: ^8.1.4
   syncfusion_flutter_pdf: ^35.2.13
-  google_generative_ai: ^0.4.6
   http: ^1.2.2
   url_launcher: ^6.3.1
 
@@ -53,15 +60,18 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/
 
 flutter_launcher_icons:
   android: true
   image_path: "assets/icon/jobmatch_icon.png"
 
 flutter_native_splash:
-  color: "#0D1B3E"
+  web: false
+  color: "#14294D"
   image: "assets/icon/jobmatch_icon_foreground.png"
   android_12:
-    color: "#0D1B3E"
+    color: "#14294D"
     image: "assets/icon/jobmatch_icon_foreground.png"
-    icon_background_color: "#0D1B3E"
+    icon_background_color: "#14294D"

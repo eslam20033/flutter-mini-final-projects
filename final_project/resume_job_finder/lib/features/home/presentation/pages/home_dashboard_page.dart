@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,16 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/skill_chip_badge.dart';
+import '../../../../core/widgets/brand_widgets.dart';
 import '../../../auth/cubit/auth_cubit.dart';
 import '../../../auth/cubit/auth_state.dart';
+import '../../../jobs/presentation/widgets/job_cards.dart';
 import '../../../profile_photo/cubit/profile_photo_cubit.dart';
 import '../../../profile_photo/presentation/widgets/user_avatar.dart';
 import '../../../resume_matching/cubit/resume_matching_cubit.dart';
 import '../../../resume_matching/cubit/resume_matching_state.dart';
 import '../../../resume_matching/models/resume_analysis_model.dart';
 
-/// 08 — Home Dashboard.
+/// Home: CV score, the next thing to learn and the closest jobs.
 class HomeDashboardPage extends StatefulWidget {
   const HomeDashboardPage({super.key});
 
@@ -37,290 +39,67 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final strings = AppStrings.of(context);
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: BlocBuilder<AuthCubit, AuthState>(
-          builder: (context, authState) {
-            final userName = authState.user?.name.isNotEmpty == true
-                ? authState.user!.name
-                : strings.tr('مستخدم DEPI', 'DEPI User');
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: plainOverlayStyle(context),
+        child: SafeArea(
+          bottom: false,
+          child: BlocBuilder<AuthCubit, AuthState>(
+            builder: (context, authState) {
+              return BlocBuilder<ResumeMatchingCubit, ResumeMatchingState>(
+                builder: (context, cvState) {
+                  final analysis = cvState.analysis;
+                  final jobs =
+                      analysis?.recommendedJobs ?? const <JobMatchModel>[];
+                  final tip = analysis == null
+                      ? null
+                      : _NextSkill.from(analysis, strings);
 
-            return BlocBuilder<ResumeMatchingCubit, ResumeMatchingState>(
-              builder: (context, cvState) {
-                final analysis = cvState.analysis;
-                final matchPct = analysis?.matchPercentage ?? 0;
-                final jobsCount = analysis?.recommendedJobs.length ?? 0;
-                final skillsCount = analysis?.matchedSkills.length ?? 0;
-
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  strings.tr('أهلاً بك،', 'Welcome back,'),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.65),
-                                  ),
-                                ),
-                                Text(
-                                  userName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          BlocBuilder<ProfilePhotoCubit, ProfilePhotoState>(
-                            builder: (context, photoState) {
-                              return UserAvatar(
-                                photoPath: photoState.photoPath,
-                                displayName: userName,
-                                size: 44,
-                                cacheVersion: photoState.version,
-                                onTap: () => context.go(AppRoutes.profile),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      _HeroUploadCard(
-                        onTap: () => context.push(AppRoutes.uploadCv),
-                      ),
-                      const SizedBox(height: 16),
-                      _CurrentCvStatusCard(
-                        analysis: analysis,
-                        onManageTap: () => context.push(AppRoutes.cvManagement),
-                        onUploadTap: () => context.push(AppRoutes.uploadCv),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _StatCard(
-                              value: analysis != null ? '$matchPct%' : '--',
-                              label: strings.tr('آخر توافق', 'Last Match'),
-                              color: AppColors.matchColor(matchPct),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _StatCard(
-                              value: '$jobsCount',
-                              label: strings.tr('وظائف مناسبة', 'Matched Jobs'),
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _StatCard(
-                              value: '$skillsCount',
-                              label: strings.tr('مهارة مستخرجة', 'Skills'),
-                              color: AppColors.success,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 22),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              strings.tr(
-                                'وظائف مختارة لك',
-                                'Recommended Jobs for You',
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => context.go(AppRoutes.jobs),
-                            child: Text(
-                              strings.tr('عرض الكل', 'View All'),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (analysis == null || analysis.recommendedJobs.isEmpty)
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Column(
-                              children: [
-                                Icon(
-                                  Icons.work_outline_rounded,
-                                  size: 36,
-                                  color:
-                                      AppColors.primary.withValues(alpha: 0.6),
-                                ),
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.only(top: 8, bottom: 124),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _TopRow(userName: authState.user?.name ?? ''),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _ScoreCard(analysis: analysis),
+                        ),
+                        if (analysis != null) _ScoreBreakdown(analysis),
+                        const SizedBox(height: 14),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (tip != null) ...[
+                                _NextSkillTile(tip: tip),
                                 const SizedBox(height: 8),
-                                Text(
-                                  strings.tr(
-                                    'ارفع سيرتك الذاتية (PDF) لعرض الوظائف المرشحة ونسبة التوافق.',
-                                    'Upload your PDF resume to see matched jobs and match scores.',
-                                  ),
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.7),
-                                  ),
-                                ),
                               ],
-                            ),
-                          ),
-                        )
-                      else
-                        ...analysis.recommendedJobs.take(3).map(
-                              (job) => _HomeJobPreviewCard(
-                                job: job,
-                                onTap: () => context.push(
-                                  AppRoutes.jobDetails,
-                                  extra: job,
-                                ),
-                              ),
-                            ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _HeroUploadCard extends StatelessWidget {
-  const _HeroUploadCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppStrings.of(context);
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: AppColors.isDark(context)
-            ? null
-            : [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.25),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  strings.tr(
-                    'تحليل ذكي لسيرتك الذاتية',
-                    'Smart Resume Analysis',
-                  ),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.88),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  strings.tr(
-                    'دع فرصتك المناسبة تجدك',
-                    'Let the Right Opportunity Find You',
-                  ),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  strings.tr(
-                    'ارفع ملف PDF لنستخرج مهاراتك ونحسب توافقك مع الوظائف.',
-                    'Upload a PDF resume to extract your skills and compute job matches.',
-                  ),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.88),
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.upload_file_rounded,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          strings.tr(
-                            'رفع وتحليل السيرة الذاتية',
-                            'Upload & Analyze CV',
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
+                              _JobsTitle(showAll: jobs.isNotEmpty),
+                              if (jobs.isEmpty)
+                                _NoJobsNote(hasAnalysis: analysis != null)
+                              else
+                                for (final job in jobs.take(5))
+                                  JobRowCard(
+                                    job: job,
+                                    onTap: () => context.push(
+                                      AppRoutes.jobDetails,
+                                      extra: job,
+                                    ),
+                                  ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
       ),
@@ -328,87 +107,176 @@ class _HeroUploadCard extends StatelessWidget {
   }
 }
 
-class _CurrentCvStatusCard extends StatelessWidget {
-  const _CurrentCvStatusCard({
-    required this.analysis,
-    required this.onManageTap,
-    required this.onUploadTap,
-  });
+class _TopRow extends StatelessWidget {
+  const _TopRow({required this.userName});
+
+  final String userName;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    // "DEPI User" is the placeholder saved for accounts without a name.
+    final name = userName.trim() == 'DEPI User' ? '' : userName.trim();
+    final firstName = name.split(RegExp(r'\s+')).first;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          BlocBuilder<ProfilePhotoCubit, ProfilePhotoState>(
+            builder: (context, photoState) {
+              return UserAvatar(
+                photoPath: photoState.photoPath,
+                displayName: name,
+                size: 44,
+                cacheVersion: photoState.version,
+                onTap: () => context.go(AppRoutes.profile),
+              );
+            },
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              firstName.isEmpty
+                  ? strings.tr('أهلًا بيك', 'Hello')
+                  : strings.tr('أهلًا يا $firstName', 'Hello, $firstName'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+            ),
+          ),
+          const Text(
+            'JobMatch',
+            textDirection: TextDirection.ltr,
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Navy card with a person rising above its top edge.
+class _ScoreCard extends StatelessWidget {
+  const _ScoreCard({required this.analysis});
 
   final ResumeAnalysisModel? analysis;
-  final VoidCallback onManageTap;
-  final VoidCallback onUploadTap;
+
+  /// Points to the lowest of the scores that were really measured.
+  static String _focusLine(AppStrings strings, ResumeAnalysisModel data) {
+    final scores = <(int, String)>[
+      if (data.experienceScore case final score?)
+        (score, strings.tr('ركّز على الخبرة', 'Focus on experience')),
+      if (data.skillsScore case final score?)
+        (score, strings.tr('ركّز على المهارات', 'Focus on skills')),
+      if (data.clarityScore case final score?)
+        (score, strings.tr('ركّز على ترتيبها', 'Focus on clarity')),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (scores.isEmpty) return '';
+    if (scores.first.$1 >= 80) {
+      return strings.tr('قوية من كل ناحية', 'Strong all round');
+    }
+    return scores.first.$2;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final strings = AppStrings.of(context);
-    final hasCv = analysis != null;
+    final data = analysis;
+    final focus = data == null ? '' : _focusLine(strings, data);
 
-    return Card(
+    return PersonPanel(
+      image: BrandImages.personReady,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            data == null
+                ? strings.tr('ابدأ من سيرتك', 'Start with your CV')
+                : strings.tr('قوة سيرتك', 'CV strength'),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: data == null ? 20 : 15,
+              fontWeight: data == null ? FontWeight.w700 : FontWeight.w500,
+              height: 1.5,
+            ),
+          ),
+          if (data != null)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '${data.matchPercentage}%',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  color: AppColors.accent,
+                  fontSize: 58,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                ),
+              ),
+            ),
+          if (data == null || focus.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                data == null
+                    ? strings.tr(
+                        'وشوف الوظايف الأقرب ليك',
+                        'and see your closest jobs',
+                      )
+                    : focus,
+                style: const TextStyle(
+                  color: AppColors.onBrandMuted,
+                  fontSize: 13,
+                  height: 1.6,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          _CoralButton(
+            label: data == null
+                ? strings.tr('ارفع سيرتك', 'Upload CV')
+                : strings.tr('شوف التحليل', 'See analysis'),
+            onPressed: () => context.push(
+              data == null ? AppRoutes.uploadCv : AppRoutes.cvAnalysisResults,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CoralButton extends StatelessWidget {
+  const _CoralButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.accent,
+      borderRadius: BorderRadius.circular(15),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: hasCv ? onManageTap : onUploadTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: hasCv
-                      ? AppColors.softGreen(context)
-                      : AppColors.softBlue(context),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  hasCv ? Icons.description_rounded : Icons.note_add_outlined,
-                  color: hasCv ? AppColors.success : AppColors.primary,
-                ),
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hasCv
-                          ? strings.tr(
-                              'تم تحليل سيرتك بنجاح',
-                              'Resume Analyzed Successfully',
-                            )
-                          : strings.tr(
-                              'لم يتم رفع سيرة ذاتية بعد',
-                              'No Resume Uploaded Yet',
-                            ),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      hasCv
-                          ? analysis!.fileName
-                          : strings.tr(
-                              'اضغط هنا لاختيار ملف PDF وبدء التحليل',
-                              'Tap here to pick a PDF file and start analysis',
-                            ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -416,45 +284,73 @@ class _CurrentCvStatusCard extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.value,
-    required this.label,
-    required this.color,
-  });
+/// Clarity, skills and experience. Only scores that were measured are shown.
+class _ScoreBreakdown extends StatelessWidget {
+  const _ScoreBreakdown(this.analysis);
 
-  final String value;
-  final String label;
-  final Color color;
+  final ResumeAnalysisModel analysis;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-        child: Column(
+    final strings = AppStrings.of(context);
+    final scores = <(String, int)>[
+      if (analysis.clarityScore case final score?)
+        (strings.tr('الوضوح', 'Clarity'), score),
+      if (analysis.skillsScore case final score?)
+        (strings.tr('المهارات', 'Skills'), score),
+      if (analysis.experienceScore case final score?)
+        (strings.tr('الخبرة', 'Experience'), score),
+    ];
+    if (scores.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+      child: IntrinsicHeight(
+        child: Row(
           children: [
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: color,
+            for (final (index, (label, score)) in scores.indexed) ...[
+              if (index > 0)
+                VerticalDivider(
+                  width: 1,
+                  color: AppThemeColors.of(context).border,
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$score%',
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                              ),
+                            ),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: AppColors.muted(context),
+                                fontSize: 13,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 9),
+                        MatchBars(percentage: score, height: 28),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            ],
           ],
         ),
       ),
@@ -462,133 +358,189 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-class _HomeJobPreviewCard extends StatelessWidget {
-  const _HomeJobPreviewCard({
-    required this.job,
-    required this.onTap,
-  });
+/// The missing skill that the closest jobs ask for most.
+class _NextSkill {
+  const _NextSkill({required this.name, required this.reason});
 
-  final JobMatchModel job;
-  final VoidCallback onTap;
+  final String name;
+  final String reason;
 
-  String _localizeWorkType(AppStrings strings, String raw) {
-    return switch (raw.trim().toLowerCase()) {
-      'remote' => strings.tr('عن بُعد', 'Remote'),
-      'full-time' => strings.tr('دوام كامل', 'Full-time'),
-      'part-time' => strings.tr('دوام جزئي', 'Part-time'),
-      'hybrid' => strings.tr('هجين', 'Hybrid'),
-      'freelance' => strings.tr('عمل حر', 'Freelance'),
-      _ => raw,
-    };
+  static _NextSkill? from(ResumeAnalysisModel analysis, AppStrings strings) {
+    final closest = analysis.recommendedJobs.take(3).toList();
+    final counts = <String, int>{};
+    final names = <String, String>{};
+    for (final job in closest) {
+      final inJob = <String>{};
+      for (final skill in job.missingSkills) {
+        final name = skill.trim();
+        final key = name.toLowerCase();
+        if (key.isEmpty || !inJob.add(key)) continue;
+        counts[key] = (counts[key] ?? 0) + 1;
+        names.putIfAbsent(key, () => name);
+      }
+    }
+
+    String? best;
+    for (final key in counts.keys) {
+      if (best == null || counts[key]! > counts[best]!) best = key;
+    }
+    if (best != null && counts[best]! > 1) {
+      final count = counts[best];
+      return _NextSkill(
+        name: names[best]!,
+        reason: strings.tr(
+          'مطلوبة في $count من أقرب ${closest.length} وظايف ليك',
+          'Asked for in $count of your closest ${closest.length} jobs',
+        ),
+      );
+    }
+    if (analysis.missingSkills.isEmpty) return null;
+    return _NextSkill(
+      name: analysis.missingSkills.first,
+      reason: strings.tr('مش موجودة في سيرتك', 'Not in your CV yet'),
+    );
   }
+}
+
+class _NextSkillTile extends StatelessWidget {
+  const _NextSkillTile({required this.tip});
+
+  final _NextSkill tip;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final strings = AppStrings.of(context);
-    final initial = job.title.isNotEmpty ? job.title[0].toUpperCase() : 'J';
-    final color = AppColors.matchColor(job.matchPercentage);
+    final isDark = AppColors.isDark(context);
+    final foreground =
+        isDark ? const Color(0xFFFFD9CC) : const Color(0xFF5E2310);
 
-    final loc = _localizeWorkType(strings, job.location);
-    final wt = _localizeWorkType(strings, job.workType);
-    final metaParts = <String>[
-      if (loc.isNotEmpty) loc,
-      if (wt.isNotEmpty && wt.toLowerCase() != loc.toLowerCase()) wt,
-    ];
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+    return Material(
+      color: isDark ? const Color(0xFF3A2430) : AppColors.softAmberBg,
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
+        onTap: () => context.push(AppRoutes.cvAnalysisResults),
+        borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.softBlue(context),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                      child: Text(
-                        initial,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          job.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        if (metaParts.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            metaParts.join(' • '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.65),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (wt.isNotEmpty) SkillChipBadge(label: wt),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      // The marks keep names such as "C++" in the right order.
                       strings.tr(
-                        'توافق ${job.matchPercentage}%',
-                        '${job.matchPercentage}% Match',
+                        'ابدأ بـ \u2068${tip.name}\u2069',
+                        'Start with ${tip.name}',
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
+                        color: foreground,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 1.55,
                       ),
                     ),
-                  ),
-                ],
+                    Text(
+                      tip.reason,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 13,
+                        height: 1.6,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right_rounded, color: foreground),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _JobsTitle extends StatelessWidget {
+  const _JobsTitle({required this.showAll});
+
+  final bool showAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: SectionTitle(
+              strings.tr('أقرب وظايف ليك', 'Your closest jobs'),
+            ),
+          ),
+          if (showAll)
+            TextButton(
+              onPressed: () => context.go(AppRoutes.jobs),
+              child: Text(
+                strings.tr('عرض الكل', 'See all'),
+                style: TextStyle(
+                  color: AppColors.brandInk(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoJobsNote extends StatelessWidget {
+  const _NoJobsNote({required this.hasAnalysis});
+
+  final bool hasAnalysis;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          hasAnalysis
+              ? strings.tr(
+                  'مفيش وظايف مناسبة دلوقتي. غيّر المسمى أو المدينة في تفضيلاتك وجرّب تاني.',
+                  'No matching jobs right now. Change the job title or city in your preferences and try again.',
+                )
+              : strings.tr(
+                  'لما ترفع سيرتك، هتلاقي هنا الوظايف مرتبة من الأقرب ليك.',
+                  'Once you upload your CV, jobs appear here, closest first.',
+                ),
+          style: TextStyle(
+            color: AppColors.muted(context),
+            fontSize: 14,
+            height: 1.7,
+          ),
+        ),
+        if (hasAnalysis)
+          TextButton(
+            onPressed: () => context.push(
+              AppRoutes.careerPreferences,
+              extra: true,
+            ),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            child: Text(
+              strings.tr('عدّل تفضيلاتك', 'Edit preferences'),
+              style: TextStyle(
+                color: AppColors.brandInk(context),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

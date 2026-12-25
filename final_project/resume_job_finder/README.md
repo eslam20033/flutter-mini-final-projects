@@ -1,6 +1,6 @@
 # JobMatch — Resume and Job Matching App
 
-JobMatch helps job seekers prepare for applications. Upload a PDF resume to review its skills, find relevant jobs, save opportunities, and keep track of applications.
+JobMatch helps job seekers prepare for applications. Upload a PDF resume to review its skills, find relevant jobs, practise the interview by voice, build a CV for applicant tracking systems (ATS), and keep track of applications.
 
 > DEPI graduation project · Package: `resume_job_finder` · Version: `1.0.0+1`
 
@@ -45,8 +45,6 @@ Screenshots from the app:
   </tr>
 </table>
 
-**Note:** The Home, Profile, and Resume Analysis screenshots show personal details. Replace them with anonymized screenshots before publishing the repository.
-
 ## Features
 
 ### Account and onboarding
@@ -54,7 +52,7 @@ Screenshots from the app:
 - Create an account with email and password, or sign in with Google.
 - Request a password reset email.
 - View introductory onboarding screens.
-- Set career track, experience level and years, preferred work type, and city.
+- Choose any field (accounting, teaching, healthcare, engineering, software and more), an optional job title, experience level and years, preferred work type, and city.
 - Edit profile details and add or remove a locally stored profile photo.
 
 ### Resume analysis
@@ -63,16 +61,30 @@ Screenshots from the app:
 - Extract text locally from text-based PDF files.
 - Analyze skills, a suitable job title, and estimated experience.
 - Review the overall match score, matched and missing skills, strengths, and recommended jobs.
-- Use Gemini when an API key is provided; automatically fall back to the local analyzer if the key is missing or Gemini is unavailable.
+- Analyze resumes from any field through the JobMatch server, and explain the problem clearly when the service is unavailable.
 - Save and manage the user's latest analysis.
 
 ### Job search and applications
 
-- Search for jobs through JSearch (RapidAPI) using the resume, career track, and location.
+- Search for real jobs through the JobMatch server using the resume, the wanted job title, and location.
 - Rank results by their match with the resume.
 - View job details and open an external application link when one is available.
 - Save jobs and remove them from the saved list.
 - Record job applications in the app and track statuses such as Applied, Under Review, Interview, Accepted, and Rejected.
+
+### Interview practice
+
+- Hold a live voice interview with an AI interviewer, in Egyptian Arabic or English.
+- Get questions written from the job post and the resume, different from the last ones.
+- See a score for each answer, what to practise, and a stronger way to say it.
+- Read what was said during the call.
+
+### CV builder
+
+- Start from an existing PDF or from scratch, and write in Arabic or English.
+- Ask the AI for English wording. It uses only what the user wrote and leaves `[number]` where a detail is missing.
+- Choose one of three single-column templates with standard headings and real text, made for ATS.
+- Add project links, see what is left to fix, and download the CV as a PDF.
 
 ### Settings and interface
 
@@ -89,7 +101,9 @@ Screenshots from the app:
 4. Select a PDF resume.
 5. Review the analysis and matching jobs.
 6. Open a job, save it, or follow its application link.
-7. Track recorded applications in the Applications tab.
+7. Practise the interview for a job by voice and read the report.
+8. Build a CV and download it as a PDF.
+9. Track recorded applications in the Applications tab.
 
 ## Technology Stack
 
@@ -103,8 +117,10 @@ Screenshots from the app:
 | User and application data | Cloud Firestore |
 | Local preferences | SharedPreferences |
 | PDF processing | Syncfusion Flutter PDF and File Picker |
-| Resume analysis | Google Gemini API with a local fallback analyzer |
-| Job search | JSearch API through RapidAPI |
+| Backend | Cloudflare Worker in [`../backend`](../backend/README.md) |
+| Resume analysis | Google Gemini API, called by the backend |
+| Job search | JSearch API through RapidAPI, called by the backend |
+| Voice interview | Gemini Live API over WebSocket, `record`, and `flutter_pcm_sound` |
 | External links | url_launcher |
 | Localization and UI | Shared Arabic/English AppStrings, Google Fonts, and Shimmer |
 
@@ -116,6 +132,7 @@ lib/
 │   ├── config/             Service configuration
 │   ├── di/                 GetIt dependency registration
 │   ├── localization/       Localization helpers
+│   ├── network/            JobMatch server client
 │   ├── routing/            GoRouter routes
 │   ├── settings/           Language and theme settings
 │   ├── storage/            Local storage
@@ -125,7 +142,9 @@ lib/
 │   ├── applications/       Job application tracker
 │   ├── auth/               Sign-up, sign-in, and password reset
 │   ├── career_preferences/ Career preferences
+│   ├── cv_builder/         CV parts, templates, and PDF export
 │   ├── home/               User dashboard
+│   ├── interview/          Voice interview and its report
 │   ├── jobs/               Search, details, and saved jobs
 │   ├── onboarding/         Introductory screens
 │   ├── profile/            User profile
@@ -150,7 +169,7 @@ Feature code is grouped by purpose: `presentation` contains the screens, `cubit`
 - Android Studio or Visual Studio Code with the Flutter and Dart extensions.
 - An Android device or emulator.
 - A Firebase project configured for Android.
-- Gemini and JSearch API keys for Gemini analysis and live job listings. The local analyzer and sample job recommendations work without them.
+- A running JobMatch server. The app uses the team's server by default and needs no API keys.
 
 ## Setup and Run
 
@@ -162,19 +181,11 @@ flutter pub get
 flutter run
 ```
 
-To use Gemini and fetch live jobs, pass the API keys when starting the app:
+The app talks to the server set in `lib/core/config/backend_config.dart`. To use another one:
 
 ```powershell
-flutter run --dart-define=GEMINI_API_KEY=YOUR_GEMINI_API_KEY --dart-define=JSEARCH_API_KEY=YOUR_RAPIDAPI_KEY
+flutter run --dart-define=BACKEND_URL=https://your-worker.workers.dev
 ```
-
-You can optionally set the JSearch host:
-
-```powershell
-flutter run --dart-define=JSEARCH_API_KEY=YOUR_RAPIDAPI_KEY --dart-define=JSEARCH_HOST=jsearch.p.rapidapi.com
-```
-
-The keys are read from `lib/core/config/gemini_config.dart` and `lib/core/config/jsearch_config.dart`. Keep real keys and signing files out of Git.
 
 ## Firebase Setup
 
@@ -197,7 +208,7 @@ Firebase initializes when the app starts. The checked-in `lib/firebase_options.d
 
 5. Fetch packages and run the app on Android.
 
-For a new Firebase project, make sure the Android configuration and Google services file match the application ID. Generate platform settings before running on iOS, web, or desktop.
+For a new Firebase project, make sure the Android configuration and Google services file match the application ID. Generate platform settings before running on iOS.
 
 ## Android Release Signing
 
@@ -214,33 +225,26 @@ Place the keystore at `android/upload-keystore.jks` or set `storeFile` to anothe
 
 ## Service API Keys
 
-### Gemini
+The Gemini and JSearch keys are stored as secrets on the server, never in the app or in Git. See the [backend README](../backend/README.md) for how to set them and deploy.
 
-- Variable: `GEMINI_API_KEY`.
-- Used to analyze the extracted resume text and produce the analysis.
-- The app tries the configured Gemini model fallback chain in `gemini_config.dart`, then uses the local analyzer if Gemini requests fail.
-
-### JSearch through RapidAPI
-
-- Variable: `JSEARCH_API_KEY`.
-- Default host: `jsearch.p.rapidapi.com`; override it with `JSEARCH_HOST`.
-- If the key is missing or the request fails, the app uses job recommendations from the resume analysis.
-
-> Values passed with `--dart-define` are included in the built client and can be extracted. Use this approach for development and testing; for production, route sensitive requests through a server with appropriate usage controls.
+The server accepts requests only from signed-in users of the Firebase project, and limits how many analyses, searches, interviews, and CV requests each user can make per day.
 
 ## Resume Processing and Privacy
 
 - The app extracts text from the selected PDF on the device. Scanned PDFs are not supported because the app does not run OCR.
-- If Gemini is configured, the **extracted text** is sent to the Gemini API. Otherwise, the local analyzer processes it on the device.
+- The **extracted text** is sent to the JobMatch server, which passes it to the Gemini API and does not store it.
 - The PDF itself is not uploaded to Firestore. The app stores the analysis, filename, preferences, saved jobs, and application records under the user's account.
 - Profile photos are stored locally on the device.
+- In a practice interview, the voice goes from the phone straight to Google Gemini, with a pass from the server that works once. The recording is not saved. The written words go through the server once, for the report, and are not stored there. The report is shown once and is not saved.
+- A CV made in the CV builder is stored only on the phone and is removed on sign-out. The text that the user asks the AI to word goes through the server to Gemini.
+- On the free tier of the Gemini API, Google may use this data to improve its products.
 
 ## Data Sources and Limitations
 
-- Live job listings require an internet connection, a valid JSearch API key, and an available JSearch service.
-- Without JSearch, the app displays sample job suggestions. They are not confirmed vacancies.
-- Gemini results depend on the model response. The local analyzer uses keyword matching and fixed scoring rules, so match scores are estimates.
+- Resume analysis and job listings require an internet connection and available Gemini and JSearch services.
+- The job match is an estimate: Gemini reads the job post, and the server calculates the points as described in the backend README. A job is shown without a percentage when there is nothing to compare.
 - The app opens an external application link when one is available. Application statuses are recorded in the app and are not synced with employers.
+- Interview scores are an AI estimate for practice. The CV templates follow common ATS advice, but no template can guarantee that every system reads a CV correctly.
 - Account deletion is available in Settings. Check the Firestore rules and deletion behavior when configuring your own Firebase project.
 
 ## Tests
@@ -253,4 +257,4 @@ flutter test
 
 ## Supported Platforms
 
-The repository contains Flutter project folders for Android, iOS, web, Windows, macOS, and Linux. Firebase is configured for Android only; configure it separately before running the app on another platform.
+The app runs on Android. The repository also has an iOS folder, but Firebase is configured for Android only; configure it separately before running on iOS.

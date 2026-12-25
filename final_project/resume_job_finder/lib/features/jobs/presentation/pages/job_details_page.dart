@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,14 +7,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/app_header_bar.dart';
-import '../../../../core/widgets/circular_match_indicator.dart';
+import '../../../../core/widgets/brand_widgets.dart';
 import '../../../../core/widgets/gradient_primary_button.dart';
-import '../../../../core/widgets/skill_chip_badge.dart';
 import '../../../applications/cubit/applications_cubit.dart';
-import '../../../resume_matching/cubit/resume_matching_cubit.dart';
 import '../../../resume_matching/models/resume_analysis_model.dart';
 import '../../cubit/saved_jobs_cubit.dart';
+import '../widgets/job_cards.dart';
 
 /// 14 — Job Details & Match screen.
 class JobDetailsPage extends StatelessWidget {
@@ -24,16 +23,35 @@ class JobDetailsPage extends StatelessWidget {
 
   final JobMatchModel job;
 
-  String _matchTitle(AppStrings strings, int pct) {
+  /// Job posts keep their own reading direction, whatever the app language is.
+  TextDirection _directionOf(String text) {
+    final arabic = RegExp(r'[\u0600-\u06FF]').allMatches(text).length;
+    final latin = RegExp(r'[A-Za-z]').allMatches(text).length;
+    return arabic >= latin ? TextDirection.rtl : TextDirection.ltr;
+  }
+
+  String _matchTitle(AppStrings strings, int? pct) {
+    if (pct == null) {
+      return strings.tr(
+        'ما قدرناش نحسب التوافق',
+        'We could not calculate the match',
+      );
+    }
+    if (job.missingExperienceYears > 0 && pct >= 50) {
+      return strings.tr(
+        'قريبة منك، بس محتاجة خبرة أكتر',
+        'Close, but it needs more experience',
+      );
+    }
     if (pct >= 80) {
-      return strings.tr('توافق ممتاز مع الوظيفة', 'Excellent Job Match');
+      return strings.tr('الوظيفة دي ليك', 'This job is for you');
     }
     if (pct >= 50) {
-      return strings.tr('توافق جيد مع الوظيفة', 'Good Job Match');
+      return strings.tr('قريبة من سيرتك', 'Close to your CV');
     }
     return strings.tr(
-      'توافق مبدئي — يحتاج تطوير مهارات',
-      'Initial Match — Needs Upskilling',
+      'لسه ناقصك حاجات مهمة فيها',
+      'It asks for more than your CV shows',
     );
   }
 
@@ -53,7 +71,7 @@ class JobDetailsPage extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(strings.tr(
-            'تعذر تسجيل طلبك. حاول مرة أخرى.',
+            'ما قدرناش نسجّل طلبك. جرّب تاني.',
             'Could not record your application. Please try again.',
           )),
         ),
@@ -64,8 +82,10 @@ class JobDetailsPage extends StatelessWidget {
         ApplicationsStateStatus.alreadyApplied) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              strings.tr('قدمت على هذه الوظيفة بالفعل.', 'Already applied')),
+          content: Text(strings.tr(
+            'قدّمت على الوظيفة دي قبل كده.',
+            'You already applied for this job.',
+          )),
         ),
       );
       return;
@@ -82,7 +102,7 @@ class JobDetailsPage extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(strings.tr(
-            'لا يوجد رابط تقديم مباشر لهذه الوظيفة. يمكنك التقديم يدويًا من موقع الشركة.',
+            'الإعلان من غير رابط تقديم. قدّم من موقع الشركة نفسها.',
             'No direct application link is available. You can apply manually on the company website.',
           )),
         ),
@@ -108,7 +128,7 @@ class JobDetailsPage extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(strings.tr(
-            'تعذر فتح رابط التقديم.',
+            'مش قادرين نفتح رابط التقديم.',
             'Could not open the application link.',
           )),
         ),
@@ -124,7 +144,7 @@ class JobDetailsPage extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(strings.tr(
-          'هل قدمت على هذه الوظيفة؟',
+          'قدّمت على الوظيفة دي؟',
           'Did you apply for this job?',
         )),
         actions: [
@@ -134,287 +154,274 @@ class JobDetailsPage extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(strings.tr('نعم، قدمت', 'Yes, Applied')),
+            child: Text(strings.tr('أيوه، قدّمت', 'Yes, Applied')),
           ),
         ],
       ),
     );
   }
 
+  /// Why the score is what it is, in one sentence.
+  String _reason(AppStrings strings) {
+    final requiredYears = job.requiredExperienceYears;
+    if (requiredYears != null && job.missingExperienceYears > 0) {
+      final years = strings.experienceYears(requiredYears);
+      return strings.tr(
+        'محتاجة خبرة حوالي $years، وده نزّل النسبة.',
+        'It asks for about $years of experience, which lowers the match.',
+      );
+    }
+    if (job.matchReason.isNotEmpty) return job.matchReason;
+    if (job.matchPercentage == null) {
+      return strings.tr(
+        'اقرا وصف الوظيفة تحت وقرر بنفسك.',
+        'Read the description below and decide for yourself.',
+      );
+    }
+    return strings.tr(
+      'محسوبة من مهارات سيرتك وخبرتك.',
+      'Based on the skills and experience in your CV.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final strings = AppStrings.of(context);
-    final cvSkills = job.matchedSkills.isNotEmpty
-        ? job.matchedSkills
-        : (context.watch<ResumeMatchingCubit>().state.analysis?.matchedSkills ??
-            const []);
-    final locationLabel = job.isRemote &&
-            (job.location.isEmpty || job.location.toLowerCase() == 'remote')
-        ? strings.tr('عن بُعد', 'Remote')
-        : job.location;
+    final description = job.description?.trim() ?? '';
+    final hasScore = job.matchPercentage != null;
 
     return Scaffold(
-      appBar: AppHeaderBar(
-        title: strings.tr('تفاصيل الوظيفة', 'Job Details'),
-        trailingAction: BlocBuilder<SavedJobsCubit, SavedJobsState>(
-          builder: (context, savedState) {
-            final isSaved = savedState.isSaved(job);
-            return IconButton(
-              onPressed: () => context.read<SavedJobsCubit>().toggleSave(job),
-              icon: Icon(
-                isSaved
-                    ? Icons.bookmark_rounded
-                    : Icons.bookmark_border_rounded,
-                color: isSaved ? AppColors.primary : null,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: plainOverlayStyle(context),
+        child: SafeArea(
+          child: Column(
+            children: [
+              BrandTopBar(
+                title: strings.tr('تفاصيل الوظيفة', 'Job details'),
+                trailing: BlocBuilder<SavedJobsCubit, SavedJobsState>(
+                  builder: (context, savedState) {
+                    final isSaved = savedState.isSaved(job);
+                    return BrandIconButton(
+                      icon: isSaved
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      tooltip: isSaved
+                          ? strings.tr('إزالة من المحفوظة', 'Remove from saved')
+                          : strings.tr('حفظ الوظيفة', 'Save job'),
+                      onPressed: () =>
+                          context.read<SavedJobsCubit>().toggleSave(job),
+                    );
+                  },
+                ),
               ),
-            );
-          },
-        ),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _JobHeaderSection(
-                      job: job,
-                      locationLabel: locationLabel,
-                    ),
-                    if (job.description?.trim().isNotEmpty == true) ...[
-                      const SizedBox(height: 18),
-                      Text(
-                        strings.tr('وصف الوظيفة', 'Job Description'),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _JobPanel(
+                        job: job,
+                        title: _matchTitle(strings, job.matchPercentage),
+                        reason: _reason(strings),
                       ),
-                      const SizedBox(height: 10),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(job.description!.trim()),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (hasScore && job.matchedSkills.isNotEmpty) ...[
+                              const SizedBox(height: 20),
+                              SectionTitle(
+                                strings.tr('موجود في سيرتك', 'In your CV'),
+                              ),
+                              for (final skill in job.matchedSkills)
+                                CheckRow(label: skill, isMet: true),
+                            ],
+                            if (job.missingSkills.isNotEmpty) ...[
+                              const SizedBox(height: 20),
+                              SectionTitle(
+                                strings.tr('ناقصك', 'Missing from your CV'),
+                              ),
+                              for (final skill in job.missingSkills)
+                                CheckRow(label: skill, isMet: false),
+                            ],
+                            const SizedBox(height: 22),
+                            OutlinedButton.icon(
+                              onPressed: () => context.push(
+                                AppRoutes.interview,
+                                extra: job,
+                              ),
+                              icon: const Icon(Icons.mic_rounded, size: 20),
+                              label: Text(
+                                strings.tr(
+                                  'اتدرب على المقابلة بالصوت',
+                                  'Practice the interview by voice',
+                                ),
+                              ),
+                            ),
+                            if (description.isNotEmpty) ...[
+                              const SizedBox(height: 22),
+                              SectionTitle(
+                                strings.tr('عن الوظيفة', 'About the job'),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                description,
+                                textDirection: _directionOf(description),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  height: 1.8,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
-                    const SizedBox(height: 18),
-                    _MatchSummaryCard(
-                      job: job,
-                      matchTitle: _matchTitle(strings, job.matchPercentage),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      strings.tr(
-                        'مهاراتك المتطابقة',
-                        'Your Matched Skills',
-                      ),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: cvSkills.isEmpty
-                            ? Text(
-                                strings.tr(
-                                  'ارفع سيرتك الذاتية لعرض المهارات المتطابقة.',
-                                  'Upload your resume to see matched skills.',
-                                ),
-                              )
-                            : Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: cvSkills
-                                    .take(6)
-                                    .map(
-                                      (s) => SkillChipBadge(
-                                        label: s,
-                                        isMatched: true,
-                                      ),
-                                    )
-                                    .toList(),
-                              ),
-                      ),
-                    ),
-                    if (job.missingSkills.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      Text(
-                        strings.tr(
-                          'المهارات المفضلة للتطوير',
-                          'Preferred / Missing Skills',
-                        ),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: job.missingSkills
-                                .map(
-                                  (s) => SkillChipBadge(
-                                    label: s,
-                                    isMissing: true,
-                                  ),
-                                )
-                                .toList(),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: BlocBuilder<ApplicationsCubit, ApplicationsState>(
+                  builder: (context, appState) {
+                    final alreadyApplied = appState.hasAppliedTo(job);
+                    if (alreadyApplied) {
+                      return OutlinedButton.icon(
+                        onPressed: () => context.go(AppRoutes.applications),
+                        icon: const Icon(Icons.check_rounded, size: 20),
+                        label: Text(
+                          strings.tr(
+                            'قدّمت عليها، تابع طلبك',
+                            'Applied. Follow it',
                           ),
                         ),
+                      );
+                    }
+                    return GradientPrimaryButton(
+                      label: strings.tr('قدّم على الوظيفة', 'Apply now'),
+                      isAccent: true,
+                      isLoading:
+                          appState.status == ApplicationsStateStatus.submitting,
+                      onPressed: () => _handleApplyPressed(context, strings),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Company, title and match on the navy panel.
+class _JobPanel extends StatelessWidget {
+  const _JobPanel({
+    required this.job,
+    required this.title,
+    required this.reason,
+  });
+
+  final JobMatchModel job;
+  final String title;
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final company = companyName(job.companyType);
+    final meta = jobMetaLine(strings, job);
+    final percentage = job.matchPercentage;
+
+    return BrandPanel(
+      circleSize: 180,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CompanyTile(
+                name: company.isEmpty ? job.title : company,
+                logoUrl: job.logoUrl,
+                size: 58,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      job.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        height: 1.45,
                       ),
-                    ],
+                    ),
+                    if (meta.isNotEmpty)
+                      Text(
+                        meta,
+                        style: const TextStyle(
+                          color: AppColors.onBrandMuted,
+                          fontSize: 13,
+                          height: 1.7,
+                        ),
+                      ),
                   ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              child: BlocBuilder<ApplicationsCubit, ApplicationsState>(
-                builder: (context, appState) {
-                  final alreadyApplied = appState.hasAppliedTo(job) ||
-                      appState.status == ApplicationsStateStatus.alreadyApplied;
-                  return GradientPrimaryButton(
-                    label: alreadyApplied
-                        ? strings.tr('تم التقديم', 'Already Applied')
-                        : strings.tr('التقديم على الوظيفة', 'Apply Now'),
-                    trailingIcon: Icons.arrow_forward_rounded,
-                    isLoading:
-                        appState.status == ApplicationsStateStatus.submitting,
-                    onPressed: alreadyApplied
-                        ? null
-                        : () => _handleApplyPressed(context, strings),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _JobHeaderSection extends StatelessWidget {
-  const _JobHeaderSection({
-    required this.job,
-    required this.locationLabel,
-  });
-
-  final JobMatchModel job;
-  final String locationLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final initial = job.title.isNotEmpty ? job.title[0].toUpperCase() : 'J';
-
-    return Column(
-      children: [
-        Center(
-          child: Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: AppColors.softBlue(context),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Center(
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
+            ],
+          ),
+          Divider(height: 30, color: Colors.white.withValues(alpha: 0.15)),
+          Row(
+            children: [
+              if (percentage != null) ...[
+                Text(
+                  '$percentage%',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    color: AppColors.accent,
+                    fontSize: 40,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                MatchBars(
+                  percentage: percentage,
+                  height: 36,
+                  activeColor: AppColors.accent,
+                  inactiveColor: AppColors.primaryDark,
+                ),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.6,
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            reason,
+            style: const TextStyle(
+              color: AppColors.onBrandMuted,
+              fontSize: 13,
+              height: 1.65,
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          job.title,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          [job.companyType, locationLabel, job.workType]
-              .where((e) => e.isNotEmpty)
-              .join(' • '),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MatchSummaryCard extends StatelessWidget {
-  const _MatchSummaryCard({
-    required this.job,
-    required this.matchTitle,
-  });
-
-  final JobMatchModel job;
-  final String matchTitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final strings = AppStrings.of(context);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            CircularMatchIndicator(
-              percentage: job.matchPercentage,
-              size: 78,
-              subtitle: strings.tr('توافق', 'Match'),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    matchTitle,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.matchColor(job.matchPercentage),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    job.matchReason.isNotEmpty
-                        ? job.matchReason
-                        : strings.tr(
-                            'مطابقة بناءً على مهارات سيرتك الذاتية.',
-                            'Matched based on your resume skills.',
-                          ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      height: 1.45,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

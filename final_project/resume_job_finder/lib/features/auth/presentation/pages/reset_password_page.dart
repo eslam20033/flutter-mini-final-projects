@@ -4,9 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/routing/app_routes.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_status_banner.dart';
+import '../../../../core/widgets/brand_widgets.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../cubit/auth_cubit.dart';
@@ -26,6 +26,15 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   final _confirmPasswordController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // Drop the result of an earlier visit so the form always starts clean.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<AuthCubit>().clearStatus();
+    });
+  }
+
+  @override
   void dispose() {
     _currentPasswordController.dispose();
     _newPasswordController.dispose();
@@ -40,8 +49,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           currentPassword: _currentPasswordController.text,
           newPassword: _newPasswordController.text,
           genericErrorMessage: strings.tr(
-            'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.',
-            'New password must be at least 6 characters.',
+            'تعذر تغيير كلمة المرور. حاول مرة أخرى.',
+            'Could not change the password. Please try again.',
           ),
         );
   }
@@ -49,7 +58,6 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final theme = Theme.of(context);
     final requiresCurrentPassword = FirebaseAuth
             .instance.currentUser?.providerData
             .any((info) => info.providerId == EmailAuthProvider.PROVIDER_ID) ??
@@ -60,103 +68,97 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         final isSuccess = state.status == AuthStatus.passwordResetSuccess;
 
         return Scaffold(
-          appBar: AppBar(title: Text(strings.resetPasswordTitle)),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      strings.resetPasswordSubtitle,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.72),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    if (state.status == AuthStatus.error &&
-                        state.errorMessage != null) ...[
-                      AppStatusBanner(
-                        message: state.errorMessage!,
-                        type: BannerType.error,
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    if (isSuccess) ...[
-                      AppStatusBanner(
-                        message: strings.resetPasswordSuccess,
-                        type: BannerType.success,
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    if (requiresCurrentPassword) ...[
+          body: BrandScrollPage(
+            children: [
+              BrandPageHeader(
+                title: strings.resetPasswordTitle,
+                subtitle: strings.resetPasswordSubtitle,
+                image: BrandImages.personFocused,
+              ),
+              BrandPageBody(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.status == AuthStatus.error &&
+                          state.errorMessage != null) ...[
+                        AppStatusBanner(
+                          message: state.errorMessage!,
+                          type: BannerType.error,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (isSuccess) ...[
+                        AppStatusBanner(
+                          message: strings.resetPasswordSuccess,
+                          type: BannerType.success,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (requiresCurrentPassword) ...[
+                        CustomTextField(
+                          controller: _currentPasswordController,
+                          label: strings.currentPasswordLabel,
+                          hint: strings.passwordHint,
+                          prefixIcon: Icons.lock_outline_rounded,
+                          isPassword: true,
+                          textInputAction: TextInputAction.next,
+                          enabled: !state.isLoading && !isSuccess,
+                          validator: (value) => (value == null || value.isEmpty)
+                              ? strings.tr(
+                                  'أدخل كلمة المرور الحالية.',
+                                  'Enter your current password.',
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       CustomTextField(
-                        controller: _currentPasswordController,
-                        label: strings.currentPasswordLabel,
+                        controller: _newPasswordController,
+                        label: strings.newPasswordLabel,
                         hint: strings.passwordHint,
                         prefixIcon: Icons.lock_outline_rounded,
                         isPassword: true,
                         textInputAction: TextInputAction.next,
                         enabled: !state.isLoading && !isSuccess,
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return strings.tr(
-                              'أدخل كلمة المرور الحالية.',
-                              'Enter your current password.',
-                            );
-                          }
-                          return null;
-                        },
+                        validator: (v) => AppValidators.password(context, v),
                       ),
                       const SizedBox(height: 16),
+                      CustomTextField(
+                        controller: _confirmPasswordController,
+                        label: strings.confirmPasswordLabel,
+                        hint: strings.passwordHint,
+                        prefixIcon: Icons.lock_reset_rounded,
+                        isPassword: true,
+                        textInputAction: TextInputAction.done,
+                        enabled: !state.isLoading && !isSuccess,
+                        validator: (v) => AppValidators.confirmPassword(
+                          context,
+                          v,
+                          _newPasswordController.text,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      if (!isSuccess)
+                        PrimaryButton(
+                          label: strings.resetPasswordButton,
+                          isLoading: state.isLoading,
+                          onPressed: _submit,
+                        )
+                      else
+                        PrimaryButton(
+                          label: strings.tr('تمام', 'Done'),
+                          onPressed: () {
+                            context.read<AuthCubit>().clearStatus();
+                            context.pop();
+                          },
+                        ),
                     ],
-                    CustomTextField(
-                      controller: _newPasswordController,
-                      label: strings.newPasswordLabel,
-                      hint: strings.passwordHint,
-                      prefixIcon: Icons.lock_outline_rounded,
-                      isPassword: true,
-                      textInputAction: TextInputAction.next,
-                      enabled: !state.isLoading && !isSuccess,
-                      validator: (v) => AppValidators.password(context, v),
-                    ),
-                    const SizedBox(height: 16),
-                    CustomTextField(
-                      controller: _confirmPasswordController,
-                      label: strings.confirmPasswordLabel,
-                      hint: strings.passwordHint,
-                      prefixIcon: Icons.lock_reset_rounded,
-                      isPassword: true,
-                      textInputAction: TextInputAction.done,
-                      enabled: !state.isLoading && !isSuccess,
-                      validator: (v) => AppValidators.confirmPassword(
-                        context,
-                        v,
-                        _newPasswordController.text,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    if (!isSuccess)
-                      PrimaryButton(
-                        label: strings.resetPasswordButton,
-                        isLoading: state.isLoading,
-                        onPressed: _submit,
-                      )
-                    else
-                      PrimaryButton(
-                        label: strings.backToLogin,
-                        onPressed: () {
-                          context.read<AuthCubit>().clearStatus();
-                          context.go(AppRoutes.login);
-                        },
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         );
       },

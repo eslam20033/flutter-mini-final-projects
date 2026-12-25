@@ -16,6 +16,8 @@ class JobMatchModel extends Equatable {
     this.applyUrl,
     this.isRemote = false,
     this.isRealJob = false,
+    this.requiredExperienceYears,
+    this.missingExperienceYears = 0,
   });
 
   final String? id;
@@ -23,7 +25,9 @@ class JobMatchModel extends Equatable {
   final String companyType;
   final String location;
   final String workType;
-  final int matchPercentage;
+
+  /// Null when the post gives nothing to compare with the CV.
+  final int? matchPercentage;
   final String matchReason;
   final List<String> missingSkills;
   final List<String> matchedSkills;
@@ -33,19 +37,20 @@ class JobMatchModel extends Equatable {
   final bool isRemote;
   final bool isRealJob;
 
-  factory JobMatchModel.fromJson(Map<String, dynamic> json) {
-    final rawPercentage = json['matchPercentage'];
-    final parsedPercentage = rawPercentage is num
-        ? rawPercentage.round().clamp(0, 100)
-        : int.tryParse(rawPercentage?.toString() ?? '')?.clamp(0, 100) ?? 0;
+  /// Years the post asks for, or null when it does not say.
+  final int? requiredExperienceYears;
 
+  /// Years the person still needs; already taken off [matchPercentage].
+  final int missingExperienceYears;
+
+  factory JobMatchModel.fromJson(Map<String, dynamic> json) {
     return JobMatchModel(
       id: json['id'] as String?,
       title: (json['title'] as String?)?.trim() ?? '',
       companyType: (json['companyType'] as String?)?.trim() ?? '',
       location: (json['location'] as String?)?.trim() ?? '',
       workType: (json['workType'] as String?)?.trim() ?? '',
-      matchPercentage: parsedPercentage,
+      matchPercentage: _parseScore(json['matchPercentage']),
       matchReason: (json['matchReason'] as String?)?.trim() ?? '',
       missingSkills: _parseStringList(json['missingSkills']),
       matchedSkills: _parseStringList(json['matchedSkills']),
@@ -54,6 +59,10 @@ class JobMatchModel extends Equatable {
       applyUrl: json['applyUrl'] as String?,
       isRemote: (json['isRemote'] as bool?) ?? false,
       isRealJob: (json['isRealJob'] as bool?) ?? false,
+      requiredExperienceYears:
+          (json['requiredExperienceYears'] as num?)?.round(),
+      missingExperienceYears:
+          (json['missingExperienceYears'] as num?)?.round() ?? 0,
     );
   }
 
@@ -73,6 +82,10 @@ class JobMatchModel extends Equatable {
       if (applyUrl != null) 'applyUrl': applyUrl,
       if (isRemote) 'isRemote': isRemote,
       if (isRealJob) 'isRealJob': isRealJob,
+      if (requiredExperienceYears != null)
+        'requiredExperienceYears': requiredExperienceYears,
+      if (missingExperienceYears > 0)
+        'missingExperienceYears': missingExperienceYears,
     };
   }
 
@@ -92,6 +105,8 @@ class JobMatchModel extends Equatable {
         applyUrl,
         isRemote,
         isRealJob,
+        requiredExperienceYears,
+        missingExperienceYears,
       ];
 }
 
@@ -110,6 +125,9 @@ class ResumeAnalysisModel extends Equatable {
     this.isLocalFallback = false,
     this.usedModel,
     this.analyzedAt,
+    this.skillsScore,
+    this.experienceScore,
+    this.clarityScore,
   });
 
   final String fileName;
@@ -126,8 +144,10 @@ class ResumeAnalysisModel extends Equatable {
   final String? usedModel;
   final DateTime? analyzedAt;
 
-  List<String> get skillGaps => missingSkills;
-  List<JobMatchModel> get matchedJobs => recommendedJobs;
+  /// Scores (0-100) given by the AI. Null when the CV was not scored by it.
+  final int? skillsScore;
+  final int? experienceScore;
+  final int? clarityScore;
 
   ResumeAnalysisModel copyWith({
     List<JobMatchModel>? recommendedJobs,
@@ -146,6 +166,9 @@ class ResumeAnalysisModel extends Equatable {
       isLocalFallback: isLocalFallback,
       usedModel: usedModel,
       analyzedAt: analyzedAt,
+      skillsScore: skillsScore,
+      experienceScore: experienceScore,
+      clarityScore: clarityScore,
     );
   }
 
@@ -171,7 +194,7 @@ class ResumeAnalysisModel extends Equatable {
         ? rawOverall.round().clamp(0, 100)
         : int.tryParse(rawOverall?.toString() ?? '')?.clamp(0, 100) ?? 0;
     if (parsedOverall == 0 && parsedJobs.isNotEmpty) {
-      parsedOverall = parsedJobs.first.matchPercentage;
+      parsedOverall = parsedJobs.first.matchPercentage ?? 0;
     }
 
     final parsedSkills = _parseStringList(json['skills']);
@@ -199,6 +222,9 @@ class ResumeAnalysisModel extends Equatable {
       isLocalFallback: (json['isLocalFallback'] as bool?) ?? false,
       usedModel: json['usedModel'] as String?,
       analyzedAt: parsedDate,
+      skillsScore: _parseScore(json['skillsScore']),
+      experienceScore: _parseScore(json['experienceScore']),
+      clarityScore: _parseScore(json['clarityScore']),
     );
   }
 
@@ -216,6 +242,9 @@ class ResumeAnalysisModel extends Equatable {
       'recommendedJobs': recommendedJobs.map((j) => j.toJson()).toList(),
       'isLocalFallback': isLocalFallback,
       if (usedModel != null) 'usedModel': usedModel,
+      if (skillsScore != null) 'skillsScore': skillsScore,
+      if (experienceScore != null) 'experienceScore': experienceScore,
+      if (clarityScore != null) 'clarityScore': clarityScore,
       'analyzedAt': (analyzedAt ?? DateTime.now()).toIso8601String(),
     };
   }
@@ -235,7 +264,15 @@ class ResumeAnalysisModel extends Equatable {
         isLocalFallback,
         usedModel,
         analyzedAt,
+        skillsScore,
+        experienceScore,
+        clarityScore,
       ];
+}
+
+int? _parseScore(dynamic value) {
+  final number = value is num ? value : num.tryParse(value?.toString() ?? '');
+  return number?.round().clamp(0, 100);
 }
 
 List<String> _parseStringList(dynamic value) {
